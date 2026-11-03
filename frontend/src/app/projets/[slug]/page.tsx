@@ -182,20 +182,6 @@ export default async function ProjetDetailPage({
                   </div>
                 </div>
 
-                {/* Progress bar (simulated for now based on dates or simple calculation) */}
-                <div className="mt-10 pt-10 border-t border-gray-50">
-                  <div className="flex items-center justify-between mb-3">
-                    <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">État d&apos;avancement</span>
-                    <span className="font-black text-apc-green text-sm">85%</span>
-                  </div>
-                  <div className="h-3 bg-gray-50 rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-gradient-to-r from-apc-green to-apc-greenLight rounded-full"
-                      style={{ width: "85%" }}
-                    />
-                  </div>
-                </div>
-
                 <div className="mt-10">
                   <Link href="/contact" className="block">
                     <Button className="w-full h-14 rounded-2xl bg-apc-green hover:bg-apc-green/90 text-white font-bold shadow-lg shadow-apc-green/20">
