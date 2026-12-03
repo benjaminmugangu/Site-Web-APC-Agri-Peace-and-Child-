@@ -97,6 +97,7 @@ export default function TenderDetailClient({ tender }: TenderDetailClientProps) 
   const [form, setForm] = useState<FormState>(initialState)
   const [submitted, setSubmitted] = useState(false)
   const [loading, setLoading] = useState(false)
+  const [uploadProgress, setUploadProgress] = useState(0)
   const [errors, setErrors] = useState<Partial<Record<keyof FormState, string>>>({})
 
   const handleSet = (field: keyof FormState, value: string | File | null) => {
@@ -125,7 +126,8 @@ export default function TenderDetailClient({ tender }: TenderDetailClientProps) 
     e.preventDefault()
     if (!validate()) return
     setLoading(true)
-    
+    setUploadProgress(0)
+
     try {
       const formData = new FormData();
       formData.append("companyName", form.nomEntreprise);
@@ -134,7 +136,7 @@ export default function TenderDetailClient({ tender }: TenderDetailClientProps) 
       formData.append("phone", form.numero);
       formData.append("address", form.adresse);
       formData.append("tenderId", tender.id);
-      
+
       if (tender.submissionMode === 'single') {
         if (form.documentUnique) formData.append("offreTechnique", form.documentUnique);
       } else {
@@ -144,34 +146,77 @@ export default function TenderDetailClient({ tender }: TenderDetailClientProps) 
       }
 
       const baseURL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1';
-      
-      console.log('Envoi de la soumission vers:', `${baseURL}/tenders/submit`);
-      
-      const response = await fetch(`${baseURL}/tenders/submit`, {
-        method: 'POST',
-        body: formData,
-      });
 
-      const data = await response.json();
-      console.log('Réponse du serveur:', data);
-      
-      if (!response.ok) {
-        const errorMessage = data.message || "Erreur lors de la soumission";
-        throw new Error(errorMessage);
-      }
-      
-      if (!data.success) {
-        throw new Error(data.message || "Erreur lors de la soumission");
-      }
-      
-      setSubmitted(true);
-      toast.success("Offre soumise avec succès!");
+      console.log('Envoi de la soumission vers:', `${baseURL}/tenders/submit`);
+
+      // Utiliser XMLHttpRequest pour la barre de progression
+      return new Promise<void>((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+
+        // Timeout de 10 minutes
+        const timeoutId = setTimeout(() => {
+          xhr.abort();
+          reject(new Error("L'upload a pris trop de temps. Vérifiez votre connexion et réessayez."));
+        }, 10 * 60 * 1000);
+
+        // Suivre la progression de l'upload
+        xhr.upload.addEventListener('progress', (e) => {
+          if (e.lengthComputable) {
+            const progress = Math.round((e.loaded / e.total) * 100);
+            setUploadProgress(progress);
+            console.log(`Upload progress: ${progress}%`);
+          }
+        });
+
+        xhr.addEventListener('load', () => {
+          clearTimeout(timeoutId);
+
+          if (xhr.status >= 200 && xhr.status < 300) {
+            try {
+              const data = JSON.parse(xhr.responseText);
+              console.log('Réponse du serveur:', data);
+
+              if (!data.success) {
+                reject(new Error(data.message || "Erreur lors de la soumission"));
+                return;
+              }
+
+              setSubmitted(true);
+              toast.success("Offre soumise avec succès!");
+              resolve();
+            } catch (parseError) {
+              reject(new Error("Erreur de réponse du serveur"));
+            }
+          } else {
+            try {
+              const data = JSON.parse(xhr.responseText);
+              reject(new Error(data.message || "Erreur lors de la soumission"));
+            } catch {
+              reject(new Error(`Erreur HTTP ${xhr.status}`));
+            }
+          }
+        });
+
+        xhr.addEventListener('error', () => {
+          clearTimeout(timeoutId);
+          reject(new Error("Erreur de connexion. Vérifiez votre internet et réessayez."));
+        });
+
+        xhr.addEventListener('abort', () => {
+          clearTimeout(timeoutId);
+          reject(new Error("Upload annulé"));
+        });
+
+        xhr.open('POST', `${baseURL}/tenders/submit`);
+        xhr.send(formData);
+      });
     } catch (err) {
       console.error("Submission error:", err);
       const errorMessage = err instanceof Error ? err.message : "Une erreur est survenue lors de l'envoi de votre offre. Veuillez réessayer.";
       toast.error(errorMessage);
     } finally {
       setLoading(false);
+      setUploadProgress(0);
     }
   }
 
@@ -411,7 +456,34 @@ export default function TenderDetailClient({ tender }: TenderDetailClientProps) 
                       )}
                     </div>
 
-                    <Button 
+                    {/* Barre de progression */}
+                    {loading && uploadProgress > 0 && (
+                      <div className="bg-gray-100 rounded-2xl p-6 border border-gray-200">
+                        <div className="flex items-center justify-between mb-3">
+                          <span className="text-[10px] font-black uppercase tracking-widest text-gray-400">
+                            Upload en cours...
+                          </span>
+                          <span className="text-sm font-bold text-apc-green">
+                            {uploadProgress}%
+                          </span>
+                        </div>
+                        <div className="w-full h-3 bg-gray-200 rounded-full overflow-hidden">
+                          <div
+                            className="h-full bg-apc-green transition-all duration-300 ease-out"
+                            style={{ width: `${uploadProgress}%` }}
+                          />
+                        </div>
+                        <p className="text-xs text-gray-500 mt-2 font-medium">
+                          {uploadProgress < 30
+                            ? "Préparation de l'envoi..."
+                            : uploadProgress < 70
+                            ? "Upload des fichiers en cours..."
+                            : "Finalisation de la soumission..."}
+                        </p>
+                      </div>
+                    )}
+
+                    <Button
                       type="submit"
                       disabled={loading}
                       className="w-full h-14 gap-3 rounded-2xl bg-apc-green hover:bg-apc-green/90 font-black uppercase tracking-widest text-[11px] shadow-xl shadow-apc-green/20"
@@ -419,7 +491,7 @@ export default function TenderDetailClient({ tender }: TenderDetailClientProps) 
                       {loading ? (
                         <>
                           <Loader2 className="w-5 h-5 animate-spin" />
-                          Envoi en cours...
+                          {uploadProgress > 0 ? `${uploadProgress}%` : "Envoi en cours..."}
                         </>
                       ) : (
                         "Soumettre l'offre"
